@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pequeños Ayudantes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700&display=swap');
+       
+        body {
+            font-family: 'Nunito', sans-serif;
+            background-color: #87CEEB;
+            margin: 0;
+            overflow: hidden;
+            touch-action: none; /* Previene scroll en móviles mientras se juega */
+        }
+       
+        h1, h2, h3, .title-font {
+            font-family: 'Fredoka One', cursive;
+        }
+
+
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            aspect-ratio: 4/3;
+            background-color: #000;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            border-radius: 1rem;
+            overflow: hidden;
+        }
+
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+        }
+
+
+        /* Minigame Overlay Styles */
+        #minigame-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255, 255, 255, 0.95);
+            z-index: 50;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            border: 8px solid #FFB6C1;
+            border-radius: 1rem;
+        }
+
+
+        .minigame-title {
+            font-size: 2rem;
+            color: #FF69B4;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+
+
+        .minigame-area {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            height: 350px;
+            background: #FFF0F5;
+            border-radius: 1rem;
+            border: 4px dashed #FF69B4;
+            overflow: hidden;
+        }
+
+
+        /* Draggable & Interactable items */
+        .interactive-item {
+            position: absolute;
+            font-size: 4rem;
+            cursor: pointer;
+            user-select: none;
+            transition: transform 0.2s;
+            touch-action: none;
+        }
+       
+        .interactive-item:hover {
+            transform: scale(1.1);
+        }
+
+
+        .drop-zone {
+            position: absolute;
+            font-size: 6rem;
+            bottom: 20px;
+            right: 20px;
+        }
+
+
+        /* Dust / Dirt */
+        .dust-spot {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            background: radial-gradient(circle, rgba(139,69,19,0.4) 0%, rgba(139,69,19,0) 70%);
+            border-radius: 50%;
+            transition: opacity 0.3s;
+        }
+
+
+        /* HUD */
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            pointer-events: none;
+            background: rgba(255,255,255,0.8);
+            padding: 10px;
+            border-radius: 10px;
+            border: 2px solid #4CAF50;
+        }
+
+
+        /* Controls */
+        #dpad {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            display: grid;
+            grid-template-columns: 50px 50px 50px;
+            grid-template-rows: 50px 50px 50px;
+            gap: 5px;
+            z-index: 10;
+        }
+       
+        .dpad-btn {
+            background: rgba(255,255,255,0.7);
+            border: 2px solid #333;
+            border-radius: 10px;
+            font-weight: bold;
+            font-size: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+        }
+       
+        .dpad-btn:active { background: rgba(200,200,200,0.9); }
+
+
+        #action-btn {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            width: 80px;
+            height: 80px;
+            background: #FF4500;
+            color: white;
+            border-radius: 50%;
+            border: 4px solid #FFF;
+            font-size: 1.2rem;
+            font-weight: bold;
+            display: none; /* Shown only when near an object */
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            z-index: 10;
+            animation: pulse 1s infinite;
+        }
+
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+
+
+        /* Confetti */
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #f00;
+            animation: fall linear forwards;
+            z-index: 100;
+        }
+
+
+        @keyframes fall {
+            to { transform: translateY(100vh) rotate(720deg); }
+        }
+
+
+        /* Intro Screen */
+        #start-screen {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+        }
+
+
+        .bounce { animation: bounce 2s infinite; }
+        @keyframes bounce {
+            0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
+            40% { transform: translateY(-30px); }
+            60% { transform: translateY(-15px); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+
+
+    <div id="game-wrapper">
+        <!-- Canvas for the World -->
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+
+        <!-- Heads Up Display -->
+        <div id="hud">
+            <h2 class="title-font text-xl text-green-600 mb-1" id="world-title">🏡 Mi Casa</h2>
+            <div class="text-sm font-bold text-gray-700">Misiones completadas: <span id="mission-count">0</span>/5</div>
+            <ul id="mission-list" class="text-xs mt-2 space-y-1">
+                <!-- Misiones se llenan por JS -->
+            </ul>
+        </div>
+
+
+        <!-- On-Screen Controls -->
+        <div id="dpad" class="hidden sm:grid"> <!-- Oculto en PC por defecto si usamos teclado, pero útil si hay touch -->
+            <div style="grid-column: 2; grid-row: 1;" class="dpad-btn" id="btn-up">⬆️</div>
+            <div style="grid-column: 1; grid-row: 2;" class="dpad-btn" id="btn-left">⬅️</div>
+            <div style="grid-column: 3; grid-row: 2;" class="dpad-btn" id="btn-right">➡️</div>
+            <div style="grid-column: 2; grid-row: 3;" class="dpad-btn" id="btn-down">⬇️</div>
+        </div>
+        <button id="action-btn" class="title-font">¡AYUDAR!</button>
+
+
+        <!-- Minigame Overlay -->
+        <div id="minigame-overlay">
+            <h2 id="minigame-title" class="minigame-title title-font">¡A jugar!</h2>
+            <p id="minigame-instruction" class="text-lg mb-4 text-gray-700 font-bold">Instrucción</p>
+            <div id="minigame-area" class="minigame-area">
+                <!-- Content injected via JS -->
+            </div>
+            <button onclick="closeMinigame(false)" class="mt-6 bg-gray-300 text-gray-800 px-6 py-2 rounded-full font-bold shadow hover:bg-gray-400">Volver</button>
+        </div>
+
+
+        <!-- Success Screen Overlay -->
+        <div id="success-screen" class="absolute inset-0 bg-white/90 z-[150] hidden flex-col items-center justify-center">
+            <div class="text-8xl bounce mb-4">🌟</div>
+            <h2 class="title-font text-5xl text-yellow-500 text-center mb-4">¡Mundo Completado!</h2>
+            <p class="text-2xl font-bold text-gray-700 text-center mb-8 px-4">¡Eres un gran ayudante! Has desbloqueado el siguiente nivel.</p>
+            <button id="next-world-btn" class="bg-green-500 text-white title-font text-2xl px-8 py-4 rounded-full shadow-lg hover:bg-green-600 transform transition hover:scale-105">Ir a la Escuela 🏫</button>
+        </div>
+
+
+        <!-- Start Screen -->
+        <div id="start-screen">
+            <h1 class="title-font text-6xl text-pink-500 mb-6 drop-shadow-md">Pequeños<br>Ayudantes</h1>
+            <div class="text-8xl mb-6 bounce">👧👦</div>
+            <p class="text-xl font-bold text-gray-700 mb-8 max-w-md">¡Explora, juega y descubre lo divertido que es ayudar en casa y en la escuela!</p>
+            <button id="start-btn" class="bg-blue-500 text-white title-font text-3xl px-10 py-5 rounded-full shadow-xl hover:bg-blue-600 transform transition hover:scale-105 border-4 border-white">¡JUGAR!</button>
+        </div>
+    </div>
+
+
+<script>
+    // --- ESTADO DEL JUEGO ---
+    const state = {
+        world: 'home', // 'home' o 'school'
+        currentMinigame: null,
+        player: { x: 400, y: 300, size: 40, speed: 5, emoji: '🧑‍🎓' },
+        keys: { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false },
+        missions: {
+            home: [
+                { id: 'trash', name: 'Botar la basura', emoji: '🗑️', x: 700, y: 100, done: false, color: '#A9A9A9' },
+                { id: 'sweep', name: 'Barrer el piso', emoji: '🧹', x: 100, y: 500, done: false, color: '#D2B48C' },
+                { id: 'clothes', name: 'Doblar la ropa', emoji: '👕', x: 400, y: 100, done: false, color: '#87CEFA' },
+                { id: 'bed', name: 'Hacer la cama', emoji: '🛏️', x: 100, y: 100, done: false, color: '#98FB98' },
+                { id: 'toys', name: 'Guardar juguetes', emoji: '🧸', x: 700, y: 500, done: false, color: '#FFA07A' }
+            ],
+            school: [
+                { id: 'board', name: 'Borrar la pizarra', emoji: '⬛', x: 400, y: 100, done: false, color: '#2F4F4F' },
+                { id: 'books', name: 'Ordenar libros', emoji: '📚', x: 700, y: 300, done: false, color: '#CD853F' },
+                { id: 'plant', name: 'Regar la planta', emoji: '🌱', x: 100, y: 500, done: false, color: '#3CB371' },
+                { id: 'papers', name: 'Recoger papeles', emoji: '📄', x: 300, y: 400, done: false, color: '#F0E68C' },
+                { id: 'chairs', name: 'Acomodar sillas', emoji: '🪑', x: 600, y: 150, done: false, color: '#DEB887' }
+            ]
+        },
+        interactionDist: 80,
+        nearestObject: null
+    };
+
+
+    // --- CONFIGURACIÓN DE CANVAS ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const actionBtn = document.getElementById('action-btn');
+
+
+    // --- BUCLE PRINCIPAL ---
+    let gameLoopId;
+    function startGame() {
+        document.getElementById('start-screen').style.display = 'none';
+        updateHUD();
+        // Detect touch devices to show D-pad
+        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+            document.getElementById('dpad').classList.remove('hidden');
+        }
+        gameLoopId = requestAnimationFrame(gameLoop);
+    }
+
+
+    function gameLoop() {
+        update();
+        draw();
+        gameLoopId = requestAnimationFrame(gameLoop);
+    }
+
+
+    // --- ACTUALIZACIÓN DE LOGICA ---
+    function update() {
+        if (state.currentMinigame !== null) return; // Pausa movimiento si hay minijuego
+
+
+        // Movimiento
+        let dx = 0, dy = 0;
+        if (state.keys.ArrowUp) dy -= state.player.speed;
+        if (state.keys.ArrowDown) dy += state.player.speed;
+        if (state.keys.ArrowLeft) dx -= state.player.speed;
+        if (state.keys.ArrowRight) dx += state.player.speed;
+
+
+        // Limites de pantalla
+        state.player.x = Math.max(state.player.size, Math.min(canvas.width - state.player.size, state.player.x + dx));
+        state.player.y = Math.max(state.player.size, Math.min(canvas.height - state.player.size, state.player.y + dy));
+
+
+        // Detectar cercanía a objetos interactivos
+        let minDistance = Infinity;
+        let closest = null;
+        const currentMissions = state.missions[state.world];
+
+
+        currentMissions.forEach(mission => {
+            if (!mission.done) {
+                const dist = Math.hypot(state.player.x - mission.x, state.player.y - mission.y);
+                if (dist < minDistance) {
+                    minDistance = dist;
+                    closest = mission;
+                }
+            }
+        });
+
+
+        if (minDistance < state.interactionDist) {
+            if (state.nearestObject !== closest) {
+                state.nearestObject = closest;
+                actionBtn.style.display = 'flex';
+                // Añadir efecto visual al botón basado en la acción
+                actionBtn.innerText = '¡AYUDAR!';
+            }
+        } else {
+            if (state.nearestObject !== null) {
+                state.nearestObject = null;
+                actionBtn.style.display = 'none';
+            }
+        }
+    }
+
+
+    // --- DIBUJADO DE CANVAS ---
+    function draw() {
+        // Fondo del mundo
+        if (state.world === 'home') {
+            // Piso de madera
+            ctx.fillStyle = '#FFE4C4';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            // Alfombra central
+            ctx.fillStyle = '#FFB6C1';
+            ctx.beginPath();
+            ctx.ellipse(400, 300, 200, 150, 0, 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            // Piso de escuela (baldosas)
+            ctx.fillStyle = '#F0F8FF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#E6E6FA';
+            for(let i=0; i<canvas.width; i+=100) {
+                for(let j=0; j<canvas.height; j+=100) {
+                    if ((i+j)%200 === 0) ctx.fillRect(i, j, 100, 100);
+                }
+            }
+            // Pizarra en la pared superior
+            ctx.fillStyle = '#2F4F4F';
+            ctx.fillRect(200, 20, 400, 100);
+            ctx.fillStyle = 'white';
+            ctx.font = '20px Arial';
+            ctx.fillText("A B C  1 2 3", 350, 80);
+        }
+
+
+        // Dibujar misiones (objetos)
+        const currentMissions = state.missions[state.world];
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+       
+        currentMissions.forEach(mission => {
+            if (!mission.done) {
+                // Sombra/Resaltado si está cerca
+                if (state.nearestObject === mission) {
+                    ctx.fillStyle = 'rgba(255, 255, 0, 0.5)';
+                    ctx.beginPath();
+                    ctx.arc(mission.x, mission.y, 60, 0, Math.PI*2);
+                    ctx.fill();
+                }
+
+
+                // Base del objeto
+                ctx.fillStyle = mission.color;
+                ctx.beginPath();
+                ctx.arc(mission.x, mission.y, 40, 0, Math.PI*2);
+                ctx.fill();
+                ctx.strokeStyle = '#333';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+
+                // Emoji del objeto
+                ctx.font = '40px Arial';
+                ctx.fillText(mission.emoji, mission.x, mission.y + 5);
+            } else {
+                // Marcador de completado
+                ctx.fillStyle = '#90EE90';
+                ctx.beginPath();
+                ctx.arc(mission.x, mission.y, 30, 0, Math.PI*2);
+                ctx.fill();
+                ctx.font = '30px Arial';
+                ctx.fillText('✅', mission.x, mission.y + 5);
+            }
+        });
+
+
+        // Dibujar Jugador
+        ctx.font = '50px Arial';
+        ctx.fillText(state.player.emoji, state.player.x, state.player.y + 10);
+    }
+
+
+    // --- ACTUALIZACIÓN DE INTERFAZ ---
+    function updateHUD() {
+        const currentMissions = state.missions[state.world];
+        let completadas = currentMissions.filter(m => m.done).length;
+       
+        document.getElementById('world-title').innerText = state.world === 'home' ? '🏡 Mi Casa' : '🏫 Mi Escuela';
+        document.getElementById('mission-count').innerText = completadas;
+       
+        const list = document.getElementById('mission-list');
+        list.innerHTML = '';
+        currentMissions.forEach(m => {
+            const li = document.createElement('li');
+            li.innerHTML = `${m.emoji} ${m.name} ${m.done ? '<span class="text-green-500 font-bold">¡Listo! ✅</span>' : ''}`;
+            if(m.done) li.classList.add('line-through', 'text-gray-400');
+            list.appendChild(li);
+        });
+
+
+        // Revisar si terminó el mundo
+        if (completadas === 5) {
+            setTimeout(() => {
+                if (state.world === 'home') {
+                    document.getElementById('success-screen').style.display = 'flex';
+                    shootConfetti();
+                } else {
+                    // Fin del juego completo
+                    document.getElementById('success-screen').innerHTML = `
+                        <div class="text-8xl bounce mb-4">🏆</div>
+                        <h2 class="title-font text-5xl text-yellow-500 text-center mb-4">¡Felicidades!</h2>
+                        <p class="text-2xl font-bold text-gray-700 text-center mb-8 px-4">Eres el mejor ayudante del mundo. ¡Gracias por ayudar en casa y en la escuela!</p>
+                        <button onclick="location.reload()" class="bg-blue-500 text-white title-font text-2xl px-8 py-4 rounded-full shadow-lg hover:bg-blue-600">Jugar de nuevo 🔄</button>
+                    `;
+                    document.getElementById('success-screen').style.display = 'flex';
+                    shootConfetti();
+                    setInterval(shootConfetti, 2000);
+                }
+            }, 1000);
+        }
+    }
+
+
+    // --- SISTEMA DE MINIJUEGOS ---
+    function openMinigame() {
+        if (!state.nearestObject) return;
+        state.currentMinigame = state.nearestObject;
+       
+        const overlay = document.getElementById('minigame-overlay');
+        const area = document.getElementById('minigame-area');
+        document.getElementById('minigame-title').innerText = state.nearestObject.name;
+       
+        area.innerHTML = ''; // Limpiar
+       
+        // Generar minijuego específico
+        switch(state.nearestObject.id) {
+            case 'trash': initMinigameTrash(area); break;
+            case 'sweep': initMinigameSweep(area); break;
+            case 'clothes': initMinigameClothes(area); break;
+            case 'bed': initMinigameBed(area); break;
+            case 'toys': initMinigameToys(area); break;
+            case 'board': initMinigameBoard(area); break;
+            case 'books': initMinigameBooks(area); break;
+            case 'plant': initMinigamePlant(area); break;
+            case 'papers': initMinigamePapers(area); break;
+            case 'chairs': initMinigameChairs(area); break;
+        }
+
+
+        overlay.style.display = 'flex';
+        actionBtn.style.display = 'none';
+       
+        // Reset keys so player doesn't keep moving after minigame
+        state.keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+    }
+
+
+    function closeMinigame(success) {
+        document.getElementById('minigame-overlay').style.display = 'none';
+       
+        if (success && state.currentMinigame) {
+            state.currentMinigame.done = true;
+            shootConfetti();
+            updateHUD();
+        }
+       
+        state.currentMinigame = null;
+        state.nearestObject = null;
+    }
+
+
+    // --- LÓGICA ESPECÍFICA DE MINIJUEGOS ---
+
+
+    // Función auxiliar para Drag & Drop simple (funciona en touch y mouse)
+    function makeDraggable(el, dropZoneId, onDropSuccess) {
+        let isDragging = false;
+       
+        const startDrag = (e) => {
+            isDragging = true;
+            el.style.zIndex = 100;
+        };
+       
+        const moveDrag = (e) => {
+            if (!isDragging) return;
+            e.preventDefault();
+            const parentRect = el.parentElement.getBoundingClientRect();
+            let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            let clientY = e.touches ? e.touches[0].clientY : e.clientY;
+           
+            let x = clientX - parentRect.left - (el.offsetWidth/2);
+            let y = clientY - parentRect.top - (el.offsetHeight/2);
+           
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+        };
+       
+        const endDrag = (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            el.style.zIndex = 1;
+           
+            // Check collision with dropzone
+            const dropZone = document.getElementById(dropZoneId);
+            if(dropZone) {
+                const rect1 = el.getBoundingClientRect();
+                const rect2 = dropZone.getBoundingClientRect();
+               
+                // Simple superposición
+                if (!(rect1.right < rect2.left || rect1.left > rect2.right ||
+                      rect1.bottom < rect2.top || rect1.top > rect2.bottom)) {
+                    onDropSuccess();
+                }
+            }
+        };
+
+
+        el.addEventListener('mousedown', startDrag);
+        el.addEventListener('touchstart', startDrag, {passive: false});
+       
+        document.addEventListener('mousemove', moveDrag);
+        document.addEventListener('touchmove', moveDrag, {passive: false});
+       
+        document.addEventListener('mouseup', endDrag);
+        document.addEventListener('touchend', endDrag);
+    }
+
+
+    // 1. Basura (Casa)
+    function initMinigameTrash(area) {
+        document.getElementById('minigame-instruction').innerText = "Arrastra la basura al basurero.";
+        area.innerHTML = `
+            <div id="bin" class="drop-zone">🗑️</div>
+            <div id="t1" class="interactive-item" style="top:20px; left:50px;">🍌</div>
+            <div id="t2" class="interactive-item" style="top:100px; left:200px;">🧃</div>
+            <div id="t3" class="interactive-item" style="top:200px; left:80px;">📄</div>
+        `;
+        let itemsLeft = 3;
+        const checkWin = (el) => {
+            el.style.display = 'none';
+            itemsLeft--;
+            if(itemsLeft === 0) setTimeout(() => closeMinigame(true), 500);
+        };
+        ['t1','t2','t3'].forEach(id => {
+            const el = document.getElementById(id);
+            makeDraggable(el, 'bin', () => checkWin(el));
+        });
+    }
+
+
+    // 2. Barrer (Casa)
+    function initMinigameSweep(area) {
+        document.getElementById('minigame-instruction').innerText = "Pasa el dedo o ratón sobre las manchas para limpiar.";
+        area.innerHTML = '<div class="absolute inset-0 cursor-crosshair" id="sweep-zone"></div>';
+        const zone = document.getElementById('sweep-zone');
+        let dusts = [];
+        for(let i=0; i<6; i++) {
+            let d = document.createElement('div');
+            d.className = 'dust-spot';
+            d.style.left = Math.random() * 80 + '%';
+            d.style.top = Math.random() * 80 + '%';
+            d.dataset.opacity = 1;
+            zone.appendChild(d);
+            dusts.push(d);
+        }
+
+
+        let cleaned = 0;
+        const cleanDust = (e) => {
+            let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            let clientY = e.touches ? e.touches[0].clientY : e.clientY;
+           
+            dusts.forEach(d => {
+                if(d.dataset.opacity > 0) {
+                    const rect = d.getBoundingClientRect();
+                    // Hitbox generoso
+                    if (clientX > rect.left-20 && clientX < rect.right+20 && clientY > rect.top-20 && clientY < rect.bottom+20) {
+                        d.dataset.opacity -= 0.1;
+                        d.style.opacity = d.dataset.opacity;
+                        if(d.dataset.opacity <= 0) {
+                            cleaned++;
+                            if(cleaned >= dusts.length) setTimeout(() => closeMinigame(true), 500);
+                        }
+                    }
+                }
+            });
+        };
+        zone.addEventListener('mousemove', cleanDust);
+        zone.addEventListener('touchmove', cleanDust, {passive: true});
+    }
+
+
+    // 3. Ropa (Casa)
+    function initMinigameClothes(area) {
+        document.getElementById('minigame-instruction').innerText = "Toca cada prenda para doblarla.";
+        area.innerHTML = `
+            <div id="c1" class="interactive-item" style="top:50px; left:50px;">👕</div>
+            <div id="c2" class="interactive-item" style="top:150px; left:250px;">👖</div>
+            <div id="c3" class="interactive-item" style="top:80px; left:400px;">👗</div>
+        `;
+        let folded = 0;
+        ['c1','c2','c3'].forEach(id => {
+            const el = document.getElementById(id);
+            el.onclick = () => {
+                if(el.dataset.folded) return;
+                el.dataset.folded = true;
+                el.innerText = '🗂️'; // Símbolo de doblado
+                el.style.transform = 'scale(0.8)';
+                folded++;
+                if(folded === 3) setTimeout(() => closeMinigame(true), 800);
+            };
+        });
+    }
+
+
+    // 4. Cama (Casa)
+    function initMinigameBed(area) {
+        document.getElementById('minigame-instruction').innerText = "Toca la cama desordenada para arreglarla.";
+        area.innerHTML = `
+            <div id="the-bed" class="interactive-item text-[150px]" style="top:50px; left:150px; transition: all 0.5s;">🌪️</div>
+        `;
+        const bed = document.getElementById('the-bed');
+        bed.onclick = () => {
+            bed.innerText = '🛏️';
+            bed.style.transform = 'scale(1.2)';
+            setTimeout(() => closeMinigame(true), 1000);
+        };
+    }
+
+
+    // 5. Juguetes (Casa)
+    function initMinigameToys(area) {
+        document.getElementById('minigame-instruction').innerText = "Arrastra los juguetes a la caja.";
+        area.innerHTML = `
+            <div id="box" class="drop-zone text-[80px]">📦</div>
+            <div id="j1" class="interactive-item" style="top:20px; left:50px;">🚗</div>
+            <div id="j2" class="interactive-item" style="top:150px; left:100px;">⚽</div>
+            <div id="j3" class="interactive-item" style="top:250px; left:200px;">🧸</div>
+            <div id="j4" class="interactive-item" style="top:50px; left:300px;">🚂</div>
+        `;
+        let itemsLeft = 4;
+        const checkWin = (el) => {
+            el.style.display = 'none';
+            itemsLeft--;
+            if(itemsLeft === 0) {
+                document.getElementById('box').innerText = '🎁'; // Caja llena
+                setTimeout(() => closeMinigame(true), 800);
+            }
+        };
+        ['j1','j2','j3','j4'].forEach(id => {
+            const el = document.getElementById(id);
+            makeDraggable(el, 'box', () => checkWin(el));
+        });
+    }
+
+
+    // --- MINIJUEGOS ESCUELA ---
+
+
+    // 6. Pizarra
+    function initMinigameBoard(area) {
+        document.getElementById('minigame-instruction').innerText = "Pasa tu dedo para borrar la pizarra.";
+        area.style.backgroundColor = '#2F4F4F';
+        area.innerHTML = '<div class="absolute inset-0" id="chalk-zone"></div>';
+        const zone = document.getElementById('chalk-zone');
+        // Crear dibujos de tiza (divs blancos)
+        let chalks = [];
+        for(let i=0; i<30; i++) {
+            let c = document.createElement('div');
+            c.style.position = 'absolute';
+            c.style.width = '40px'; c.style.height = '40px';
+            c.style.backgroundColor = 'white';
+            c.style.borderRadius = '50%';
+            c.style.opacity = '0.8';
+            c.style.left = (Math.random() * 80 + 10) + '%';
+            c.style.top = (Math.random() * 80 + 10) + '%';
+            zone.appendChild(c);
+            chalks.push(c);
+        }
+
+
+        let erased = 0;
+        const eraseChalk = (e) => {
+            let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            let clientY = e.touches ? e.touches[0].clientY : e.clientY;
+           
+            chalks.forEach(c => {
+                if(c.style.display !== 'none') {
+                    const rect = c.getBoundingClientRect();
+                    if (clientX > rect.left-10 && clientX < rect.right+10 && clientY > rect.top-10 && clientY < rect.bottom+10) {
+                        c.style.display = 'none';
+                        erased++;
+                        if(erased >= chalks.length) {
+                            area.style.backgroundColor = '#FFF0F5'; // restaurar fondo
+                            setTimeout(() => closeMinigame(true), 500);
+                        }
+                    }
+                }
+            });
+        };
+        zone.addEventListener('mousemove', eraseChalk);
+        zone.addEventListener('touchmove', eraseChalk, {passive: true});
+    }
+
+
+    // 7. Libros
+    function initMinigameBooks(area) {
+        document.getElementById('minigame-instruction').innerText = "Arrastra los libros al estante.";
+        area.innerHTML = `
+            <div id="shelf" class="drop-zone text-[80px]" style="right: 50px; bottom: 50px;">🗄️</div>
+            <div id="b1" class="interactive-item" style="top:50px; left:50px;">📕</div>
+            <div id="b2" class="interactive-item" style="top:150px; left:200px;">📘</div>
+            <div id="b3" class="interactive-item" style="top:250px; left:100px;">📗</div>
+        `;
+        let itemsLeft = 3;
+        const checkWin = (el) => {
+            el.style.display = 'none';
+            itemsLeft--;
+            if(itemsLeft === 0) {
+                document.getElementById('shelf').innerText = '📚';
+                setTimeout(() => closeMinigame(true), 800);
+            }
+        };
+        ['b1','b2','b3'].forEach(id => {
+            const el = document.getElementById(id);
+            makeDraggable(el, 'shelf', () => checkWin(el));
+        });
+    }
+
+
+    // 8. Planta
+    function initMinigamePlant(area) {
+        document.getElementById('minigame-instruction').innerText = "Toca la regadera y luego la planta para darle agua.";
+        area.innerHTML = `
+            <div id="water" class="interactive-item text-[80px]" style="top:50px; left:50px;">🚰</div>
+            <div id="the-plant" class="interactive-item text-[80px]" style="top:150px; right:100px;">🥀</div>
+        `;
+        let hasWater = false;
+        document.getElementById('water').onclick = () => {
+            hasWater = true;
+            document.getElementById('water').style.transform = 'scale(1.2) rotate(-20deg)';
+        };
+        document.getElementById('the-plant').onclick = () => {
+            if(hasWater) {
+                document.getElementById('the-plant').innerText = '🌺';
+                document.getElementById('the-plant').style.transform = 'scale(1.3)';
+                setTimeout(() => closeMinigame(true), 1000);
+            }
+        };
+    }
+
+
+    // 9. Papeles
+    function initMinigamePapers(area) {
+        document.getElementById('minigame-instruction').innerText = "Toca todos los papeles tirados para recogerlos.";
+        area.innerHTML = `
+            <div id="p1" class="interactive-item text-[50px]" style="top:20px; left:80px;">📄</div>
+            <div id="p2" class="interactive-item text-[50px]" style="top:200px; left:150px;">📝</div>
+            <div id="p3" class="interactive-item text-[50px]" style="top:100px; left:350px;">📄</div>
+            <div id="p4" class="interactive-item text-[50px]" style="top:250px; left:450px;">🗞️</div>
+        `;
+        let left = 4;
+        ['p1','p2','p3','p4'].forEach(id => {
+            const el = document.getElementById(id);
+            el.onclick = () => {
+                el.style.display = 'none';
+                left--;
+                if(left === 0) setTimeout(() => closeMinigame(true), 500);
+            };
+        });
+    }
+
+
+    // 10. Sillas
+    function initMinigameChairs(area) {
+        document.getElementById('minigame-instruction').innerText = "Toca las sillas caídas para levantarlas.";
+        area.innerHTML = `
+            <div id="ch1" class="interactive-item text-[60px]" style="top:50px; left:100px; transform: rotate(90deg);">🪑</div>
+            <div id="ch2" class="interactive-item text-[60px]" style="top:150px; left:300px; transform: rotate(-90deg);">🪑</div>
+            <div id="ch3" class="interactive-item text-[60px]" style="top:250px; left:150px; transform: rotate(180deg);">🪑</div>
+        `;
+        let left = 3;
+        ['ch1','ch2','ch3'].forEach(id => {
+            const el = document.getElementById(id);
+            el.onclick = () => {
+                if(el.dataset.fixed) return;
+                el.dataset.fixed = true;
+                el.style.transform = 'rotate(0deg)';
+                left--;
+                if(left === 0) setTimeout(() => closeMinigame(true), 800);
+            };
+        });
+    }
+
+
+    // --- EFECTOS (Confetti) ---
+    function shootConfetti() {
+        const colors = ['#f00', '#0f0', '#00f', '#ff0', '#f0f', '#0ff'];
+        for(let i=0; i<50; i++) {
+            const conf = document.createElement('div');
+            conf.className = 'confetti';
+            conf.style.left = Math.random() * 100 + 'vw';
+            conf.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+            conf.style.animationDuration = (Math.random() * 2 + 1) + 's';
+            document.body.appendChild(conf);
+            setTimeout(() => conf.remove(), 3000);
+        }
+    }
+
+
+    // --- CONTROLES DE EVENTOS ---
+    window.addEventListener('keydown', (e) => {
+        if(state.keys.hasOwnProperty(e.code)) state.keys[e.code] = true;
+        if(e.code === 'Space' && actionBtn.style.display !== 'none') openMinigame();
+    });
+
+
+    window.addEventListener('keyup', (e) => {
+        if(state.keys.hasOwnProperty(e.code)) state.keys[e.code] = false;
+    });
+
+
+    // Mobile D-PAD
+    const dpadBtns = {
+        'btn-up': 'ArrowUp', 'btn-down': 'ArrowDown',
+        'btn-left': 'ArrowLeft', 'btn-right': 'ArrowRight'
+    };
+    for(let id in dpadBtns) {
+        const btn = document.getElementById(id);
+        const code = dpadBtns[id];
+        const press = (e) => { e.preventDefault(); state.keys[code] = true; };
+        const release = (e) => { e.preventDefault(); state.keys[code] = false; };
+       
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('touchstart', press, {passive: false});
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('touchend', release);
+        btn.addEventListener('mouseleave', release);
+    }
+
+
+    actionBtn.addEventListener('click', openMinigame);
+    actionBtn.addEventListener('touchstart', (e) => { e.preventDefault(); openMinigame(); }, {passive: false});
+
+
+    // Iniciar Juego Principal
+    document.getElementById('start-btn').addEventListener('click', startGame);
+
+
+    // Transición de Mundo
+    document.getElementById('next-world-btn').addEventListener('click', () => {
+        document.getElementById('success-screen').style.display = 'none';
+        state.world = 'school';
+        state.player.x = 400; // Reset posición
+        state.player.y = 300;
+        updateHUD();
+    });
+
+
+</script>
+</body>
+</html>
+
